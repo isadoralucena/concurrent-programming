@@ -1,0 +1,26 @@
+Resultado esperado com controle de concorrencia seguro
+(WebStatsSemaphoreMain e WebStatsAtmVarMain)
+
+Para N usuarios (threads), ao final da execucao espera-se SEMPRE:
+- Total de Acessos = N
+- Total de Compras + Total de Falhas + Total sem compras ou falhas = N
+  (cada usuario faz exatamente uma dessas tres acoes)
+- Usuarios Online = 0 (todo usuario que fez login tambem fez logout)
+
+Os valores individuais de Compras, Falhas e Sem compras/falhas continuam
+variando entre execucoes (cerca de N/3 cada), pois a acao de cada usuario
+e sorteada aleatoriamente. Isso e esperado e nao e um erro.
+
+Diferenca em relacao ao codigo sem controle de concorrencia:
+- Na versao sem controle, incrementos/decrementos eram perdidos por condicao
+  de corrida, gerando Total de Acessos menor que N, soma das acoes diferente
+  de N e Usuarios Online diferente de 0 (inclusive negativo).
+- Nas versoes seguras nenhuma atualizacao e perdida:
+  * Semaforo: um Semaphore(1) funciona como mutex, garantindo que so uma
+    thread por vez execute a regiao critica (atualizacao dos contadores).
+  * Variaveis atomicas: AtomicLong/AtomicInteger fazem incrementAndGet() e
+    decrementAndGet() de forma atomica, sem precisar de bloqueio.
+
+Resultado obtido em 10 execucoes de cada versao segura com N = 5000:
+Total de Acessos = 5000, soma das acoes = 5000 e Usuarios Online = 0 em
+todas as execucoes.

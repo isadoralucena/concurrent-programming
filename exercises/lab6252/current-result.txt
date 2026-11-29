@@ -1,0 +1,25 @@
+Comportamento do codigo disponibilizado (WebStatsMain - sem controle de concorrencia)
+
+Executamos o programa varias vezes com 5000 usuarios (bash run.sh 5000). Alguns resultados:
+
+  Acessos  Compras  Falhas  Sem compras/falhas  Online
+  5000     1631     1724    1644                6
+  4997     1632     1682    1685                1
+  5000     1654     1692    1654                3
+  4998     ...      ...     (soma = 4999)      -1
+  5000     ...      ...     (soma = 4999)      -1
+
+Observacoes:
+- O "Total de Acessos" as vezes fica abaixo de 5000 (ex.: 4997, 4995), mesmo
+  com exatamente 5000 threads tendo chamado access().
+- A soma Compras + Falhas + Sem compras/falhas as vezes nao fecha com o numero
+  de usuarios (ex.: 4999), embora cada usuario execute exatamente uma dessas acoes.
+- "Usuarios Online" ao final deveria ser 0 (todos fizeram logout), mas aparece
+  com valores como 1, 2, 3, 6 e ate valores negativos (-1).
+- Os valores mudam de uma execucao para outra.
+
+Esse NAO e o comportamento desejado. O problema e uma condicao de corrida:
+operacoes como totalAccess++ e onlineUsers-- nao sao atomicas (sao ler, somar
+e escrever). Quando duas threads fazem isso ao mesmo tempo sobre o mesmo
+contador, uma pode sobrescrever a atualizacao da outra e um incremento ou
+decremento e perdido. Por isso os contadores ficam inconsistentes.

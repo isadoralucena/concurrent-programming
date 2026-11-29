@@ -1,0 +1,80 @@
+Analise das execucoes - Lab7 (Produtor-Consumidor Condicional)
+
+Como a solucao funciona
+- O buffer tem capacidade de 100 itens e usa tres semaforos:
+  mutex (1) para acesso exclusivo a lista, empty (100) para as posicoes livres
+  e full (0) para os itens disponiveis.
+- O produtor faz empty.acquire() antes de inserir, entao fica bloqueado quando o
+  buffer esta cheio. O consumidor faz full.acquire() antes de remover, entao fica
+  bloqueado quando o buffer esta vazio.
+- O parametro <numero_consumidores> cria essa quantidade de consumidores de cada
+  tipo (PairConsumer e OddConsumer), para que todo item tenha quem o consuma.
+- Quando o consumidor remove um item que nao e do seu tipo, ele o reinsere no fim
+  do buffer. A remocao e a reinsercao acontecem dentro do mesmo mutex e sem
+  liberar "empty", entao um produtor nao consegue ocupar essa posicao no meio do
+  caminho (o que poderia travar o consumidor na reinsercao com o buffer cheio).
+- Os consumidores terminam quando todos os itens produzidos foram consumidos
+  (contador "remaining" no buffer). O consumidor que consome o ultimo item libera
+  "full", e cada consumidor que acorda e ve que acabou libera "full" de novo para
+  o proximo, ate todos terminarem.
+
+Execucoes realizadas (parametros: produtores itens_por_produtor tempo_producao consumidores tempo_consumo)
+Em todas as execucoes concorrentes conferimos pelo log que: a quantidade de itens
+consumidos foi igual a de produzidos, os valores consumidos sao exatamente os
+produzidos (nenhum item perdido ou consumido duas vezes), PairConsumer so consumiu
+pares, OddConsumer so consumiu impares, e o buffer nunca passou de 100 itens.
+
+1) serial     1 100 150 1 150 -> 30,2s
+   concurrent 1 100 150 1 150 -> 15,3s, buffer maximo = 1, 44 reinsercoes
+   Na versao serial o produtor produz tudo e so depois o consumidor consome,
+   entao o tempo e a soma dos dois (100*150ms + 100*150ms = 30s). Na concorrente
+   producao e consumo acontecem ao mesmo tempo e o tempo cai para ~15s (o tempo
+   de producao). Como produzir e consumir levam o mesmo tempo e ha 2 consumidores
+   (1 de cada tipo), o item e consumido logo depois de produzido e o buffer quase
+   nao acumula (maximo de 1 item). As reinsercoes acontecem quando o consumidor do
+   tipo errado pega o item antes do consumidor certo.
+
+2) concurrent 3 100 50 1 200 -> 63,7s, buffer maximo = 100 (chegou a 100 itens 280 vezes), 334 reinsercoes
+   Producao rapida e consumo lento. Os 3 produtores enchem o buffer rapidamente, e
+   a partir dai ficam bloqueados em empty.acquire() esperando os consumidores
+   liberarem espaco. O ritmo do sistema passa a ser ditado pelos consumidores.
+   O tempo total ficou alto porque o consumidor tambem espera o tempo de consumo
+   depois de reinserir um item do tipo errado (para nao ficar em espera ocupada),
+   entao as reinsercoes custam tempo. Com o buffer cheio de itens misturados,
+   cerca de metade das retiradas e do tipo errado.
+
+3) concurrent 1 100 200 3 50 -> 20,2s, buffer maximo = 1, 46 reinsercoes
+   Producao lenta e consumo rapido. O buffer fica quase sempre vazio e os
+   consumidores passam a maior parte do tempo bloqueados em full.acquire(),
+   esperando novos itens. O tempo total e praticamente o tempo de producao
+   (100 * 200ms = 20s); colocar mais consumidores nao acelera nada, porque o
+   gargalo e o produtor.
+
+4) concurrent 5 100 10 5 10 -> 1,2s, buffer maximo = 17, 470 reinsercoes
+   Muitos produtores e consumidores com tempos curtos. O sistema continua correto
+   com varias threads disputando o buffer (500 produzidos, 500 consumidos). Como
+   ha 10 consumidores disputando os itens, o numero de reinsercoes e alto (quase
+   uma por item), ja que e comum o item da frente ser pego por um consumidor do
+   tipo errado.
+
+5) concurrent 2 50 100 2 100 -> 5,6s, buffer maximo = 3, 82 reinsercoes
+   Producao e consumo equilibrados com multiplas threads de cada lado: o buffer se
+   mantem com poucos itens e o tempo total fica proximo do tempo de producao de
+   cada produtor (50 * 100ms = 5s), ja que os dois produtores trabalham em paralelo.
+
+6) concurrent 10 0 10 2 10 -> 0,1s
+   Caso limite sem itens: os consumidores percebem que nao ha nada a consumir e o
+   programa termina sem travar.
+
+Conclusoes
+- Quando a producao e mais rapida que o consumo, o buffer enche e os produtores
+  ficam bloqueados (o limite de 100 itens e respeitado).
+- Quando o consumo e mais rapido, o buffer fica vazio e os consumidores ficam
+  bloqueados esperando itens.
+- O tempo total e ditado pelo lado mais lento (producao ou consumo), e a versao
+  concorrente e mais rapida que a serial porque os dois lados trabalham ao mesmo
+  tempo.
+- A reinsercao de itens do tipo errado e o custo do consumo condicional: quanto
+  mais consumidores e mais itens no buffer, mais reinsercoes acontecem.
+- Os valores exatos (tempo, reinsercoes, tamanho maximo) mudam um pouco a cada
+  execucao, porque os itens sao aleatorios e a ordem das threads nao e fixa.
